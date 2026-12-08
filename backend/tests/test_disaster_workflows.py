@@ -1,7 +1,19 @@
 from __future__ import annotations
 
+import pytest
+
 from app.models.enums import UserRole
+from app.services.observation_service import ObservationService
 from tests.conftest import auth_headers_for, seed_verified_user
+
+
+@pytest.fixture(autouse=True)
+def disable_live_weather_in_workflow_tests(monkeypatch):
+    # Keep workflow tests deterministic and offline; test the persisted-data fallback.
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("Open-Meteo intentionally disabled in this test.")
+
+    monkeypatch.setattr(ObservationService, "collect_open_meteo_weather", unavailable)
 
 
 def test_empty_database_analytics_and_unknown_assessment(client, mock_db):
