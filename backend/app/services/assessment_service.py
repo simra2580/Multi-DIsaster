@@ -366,15 +366,16 @@ class AssessmentService:
         # Refresh weather from the live provider before evaluating. If the provider is
         # unavailable, retain the persisted-observation fallback and disclose the gap.
         live_weather_error: Optional[str] = None
-        try:
-            ObservationService(self.db).collect_open_meteo_weather(
-                payload.region,
-                payload.latitude,
-                payload.longitude,
-                actor,
-            )
-        except Exception:
-            live_weather_error = "Live Open-Meteo collection failed; assessment used the most recent stored observation, if available."
+        if any(hazard != HazardType.EARTHQUAKE for hazard in payload.hazard_types):
+            try:
+                ObservationService(self.db).collect_open_meteo_weather(
+                    payload.region,
+                    payload.latitude,
+                    payload.longitude,
+                    actor,
+                )
+            except Exception:
+                live_weather_error = "Live Open-Meteo collection failed; assessment used the most recent stored observation, if available."
 
         obs = self._find_recent_observation(payload.region, payload.lookback_hours)
         now = utc_now()
