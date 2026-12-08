@@ -10,6 +10,7 @@ from app.models.enums import AlertStatus, AssessmentMethod, HazardType, RiskLeve
 from app.repositories.domain_repos import AlertRepository, AssessmentRepository, ObservationRepository
 from app.schemas.assessment import RunAssessmentRequest
 from app.services.audit_service import AuditService
+from app.services.observation_service import ObservationService
 from app.services.recommendation_service import RULE_RECOMMENDATIONS
 from app.utils.time_utils import ensure_utc, utc_now
 
@@ -362,6 +363,20 @@ class AssessmentService:
         payload: RunAssessmentRequest,
         actor: Dict[str, Any],
     ) -> List[Dict[str, Any]]:
+        # Refresh weather from the live provider before evaluating. If the provider is
+        # unavailable, retain the persisted-observation fallback and disclose the gap.
+        live_weather_error: Optional[str] = None
+        if any(hazard != HazardType.EARTHQUAKE for hazard in payload.hazard_types):
+            try:
+                ObservationService(self.db).collect_open_meteo_weather(
+                    payload.region,
+                    payload.latitude,
+                    payload.longitude,
+                    actor,
+                )
+            except Exception:
+                live_weather_error = "Live Open-Meteo collection failed; assessment used the most recent stored observation, if available."
+
         obs = self._find_recent_observation(payload.region, payload.lookback_hours)
         now = utc_now()
         results: List[Dict[str, Any]] = []
@@ -389,6 +404,12 @@ class AssessmentService:
                     }
             else:
                 eval_data = self._evaluate_rule_baseline(hazard, obs)
+
+            if live_weather_error:
+                eval_data["limitations"] = [
+                    *eval_data.get("limitations", []),
+                    live_weather_error,
+                ]
 
             recs = list(RULE_RECOMMENDATIONS.get(hazard, []))
             doc = self.repo.insert_one(

@@ -125,6 +125,7 @@ Open:
 | GET | `/api/v1/observations` | List observations |
 | POST | `/api/v1/data-sources/open-meteo/collect` | Fetch and store current weather |
 | POST | `/api/v1/data-sources/open-meteo/air-quality/collect` | Fetch and store current air quality |
+| POST | `/api/v1/data-sources/usgs/earthquakes/nearby` | Query nearby post-event earthquake events from USGS ComCat |
 | POST | `/api/v1/assessments/run` | Collect current weather, run available hazard models and persist results |
 | GET | `/api/v1/assessments` | Assessment history |
 | GET | `/api/v1/models/status` | Artifact, evaluation, source and feature readiness for all six hazards |

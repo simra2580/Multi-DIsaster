@@ -2,7 +2,7 @@
 
 A production-quality, IEEE-ready React + TypeScript + Vite frontend for an **AI-Driven Real-Time Disaster Risk Assessment and Decision Support System**.
 
-Designed with two cohesive visual themes—a **Dark Emergency Command-Centre** theme and a **Clean Light Government Intelligence Portal** theme—while enforcing strict epistemic transparency between live backend telemetry, stored application records, rule-based baselines, untrained ML artifact gates, and demonstration fallback data.
+Designed with two cohesive visual themes—a **Dark Emergency Command-Centre** theme and a **Clean Light Government Intelligence Portal** theme—while enforcing strict epistemic transparency between live backend telemetry, stored application records, rule-based baselines, untrained ML artifact gates, and explicitly unavailable integrations.
 
 ---
 
@@ -21,7 +21,7 @@ Designed with two cohesive visual themes—a **Dark Emergency Command-Centre** t
 
 ### Prerequisites
 - Node.js 18+ (tested on Node v22.23.2 / npm 10.9.8)
-- Optional: FastAPI backend running at `http://127.0.0.1:8000` (when offline, the frontend activates clearly labeled `DEMO DATA` / `SIMULATED` fallback mode).
+- FastAPI backend running at `http://127.0.0.1:8000` for authentication, live provider collection, and persisted application data. If the backend is offline, API-backed features report an unavailable state; the application does not substitute mock observations or risk assessments.
 
 ### Setup
 
@@ -54,7 +54,6 @@ npm run preview
 VITE_API_BASE_URL=http://127.0.0.1:8000
 VITE_API_PREFIX=/api/v1
 VITE_APP_ENV=development
-VITE_ENABLE_DEMO_FALLBACK=true
 VITE_API_TIMEOUT_MS=12000
 ```
 
@@ -67,7 +66,7 @@ No backend secrets are exposed in frontend environment variables.
 | Route | Module | Key Capabilities |
 | :--- | :--- | :--- |
 | `/` | **Public Landing Page** | Hero, Live Intelligence Preview, 6 Disaster Domains, 8 Features, 5-Stage Pipeline, IEEE Research Architecture, Contact & Footer |
-| `/login`, `/register`, `/forgot-password`, `/reset-password` | **Authentication & Roles** | FastAPI JWT integration + Simulated Demo Role Switcher (`admin`, `operator`, `environmental_officer`, `citizen`) |
+| `/login`, `/register`, `/forgot-password`, `/reset-password` | **Authentication & Roles** | FastAPI JWT integration with role-based access (`admin`, `operator`, `environmental_officer`, `citizen`) |
 | `/dashboard` | **Command Centre Dashboard** | 6 KPI Metric Cards, Major Interactive Leaflet Map with risk rings/layers/filters, Location Intelligence Panel, Activity Feed |
 | `/monitoring` | **Environmental Monitoring** | Open-Meteo weather & air quality triggers, Manual observation form, Multi-region Recharts comparisons, Observation Ledger |
 | `/risk-assessment` | **Multi-Disaster Risk Assessment** | 6 Hazard Selector (`flood`, `landslide`, `cyclone`, `earthquake`, `wildfire`, `drought`), RiskGauge, Factor chart, History |
@@ -79,7 +78,7 @@ No backend secrets are exposed in frontend environment variables.
 | `/alerts` | **Alert Management Centre** | Severity filters, detail view, live acknowledgement, simulated external notification channel registry |
 | `/analytics` | **Analytics & Historical Insights** | Recharts Donut, Bar & Area charts over stored application records |
 | `/administration` | **Government Administration** | Operator approval queue, RBAC matrix, ML artifact governance table (`/api/v1/models/status`), system config |
-| `/profile`, `/settings` | **Profile & Settings** | Role capabilities, Demo role preview, Dark/Light theme switcher, Reduced Motion toggle, API diagnostics |
+| `/profile`, `/settings` | **Profile & Settings** | Role capabilities, Dark/Light theme switcher, Reduced Motion toggle, API diagnostics |
 
 ---
 
@@ -95,6 +94,7 @@ Service adapters in `src/services/` are wired to the following FastAPI endpoints
 - `POST /api/v1/observations` & `GET /api/v1/observations` — Environmental observations
 - `POST /api/v1/data-sources/open-meteo/collect` — Weather model collection
 - `POST /api/v1/data-sources/open-meteo/air-quality/collect` — Air quality collection
+- `POST /api/v1/data-sources/usgs/earthquakes/nearby` — Nearby post-event earthquake events from USGS ComCat
 - `POST /api/v1/assessments/run` & `GET /api/v1/assessments` — Multi-hazard assessment & history
 - `GET /api/v1/models/status` — Artifact & feature readiness for all 6 hazards
 - `GET /api/v1/analytics/summary` — Stored record summary metrics

@@ -32,6 +32,7 @@ export const ENDPOINTS = {
   OBSERVATIONS: `${PREFIX}/observations`,
   COLLECT_OPEN_METEO_WEATHER: `${PREFIX}/data-sources/open-meteo/collect`,
   COLLECT_OPEN_METEO_AIR_QUALITY: `${PREFIX}/data-sources/open-meteo/air-quality/collect`,
+  USGS_NEARBY_EARTHQUAKES: `${PREFIX}/data-sources/usgs/earthquakes/nearby`,
 
   // Assessments & ML Governance
   ASSESSMENTS_RUN: `${PREFIX}/assessments/run`,
