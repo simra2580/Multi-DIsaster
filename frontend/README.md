@@ -2,7 +2,7 @@
 
 A production-quality, IEEE-ready React + TypeScript + Vite frontend for an **AI-Driven Real-Time Disaster Risk Assessment and Decision Support System**.
 
-Designed with two cohesive visual themes—a **Dark Emergency Command-Centre** theme and a **Clean Light Government Intelligence Portal** theme—while enforcing strict epistemic transparency between live backend telemetry, stored application records, rule-based baselines, untrained ML artifact gates, and demonstration fallback data.
+Designed with two cohesive visual themes—a **Dark Emergency Command-Centre** theme and a **Clean Light Government Intelligence Portal** theme—while enforcing strict epistemic transparency between live backend telemetry, stored application records, rule-based baselines, untrained ML artifact gates, and explicitly unavailable integrations.
 
 ---
 
@@ -21,7 +21,7 @@ Designed with two cohesive visual themes—a **Dark Emergency Command-Centre** t
 
 ### Prerequisites
 - Node.js 18+ (tested on Node v22.23.2 / npm 10.9.8)
-- Optional: FastAPI backend running at `http://127.0.0.1:8000` (when offline, the frontend activates clearly labeled `DEMO DATA` / `SIMULATED` fallback mode).
+- FastAPI backend running at `http://127.0.0.1:8000` for authentication, live provider collection, and persisted application data. If the backend is offline, API-backed features report an unavailable state; the application does not substitute mock observations or risk assessments.
 
 ### Setup
 
@@ -54,7 +54,6 @@ npm run preview
 VITE_API_BASE_URL=http://127.0.0.1:8000
 VITE_API_PREFIX=/api/v1
 VITE_APP_ENV=development
-VITE_ENABLE_DEMO_FALLBACK=true
 VITE_API_TIMEOUT_MS=12000
 ```
 
