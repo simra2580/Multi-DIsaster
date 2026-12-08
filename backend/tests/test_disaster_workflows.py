@@ -3,7 +3,6 @@ from __future__ import annotations
 import pytest
 
 from app.models.enums import UserRole
-from app.repositories.domain_repos import ObservationRepository
 from app.services.observation_service import ObservationService
 from tests.conftest import auth_headers_for, seed_verified_user
 from app.utils.time_utils import utc_now
@@ -57,7 +56,7 @@ def test_assessment_collects_live_weather_before_scoring(client, mock_db, monkey
 
     def fake_collect(self, region, latitude, longitude, actor):
         calls.append((region, latitude, longitude, actor["id"]))
-        return ObservationRepository(self.db).insert_one(
+        return self.repo.insert_one(
             {
                 "region": region,
                 "latitude": latitude,
