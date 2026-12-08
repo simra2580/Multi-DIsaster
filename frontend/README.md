@@ -66,7 +66,7 @@ No backend secrets are exposed in frontend environment variables.
 | Route | Module | Key Capabilities |
 | :--- | :--- | :--- |
 | `/` | **Public Landing Page** | Hero, Live Intelligence Preview, 6 Disaster Domains, 8 Features, 5-Stage Pipeline, IEEE Research Architecture, Contact & Footer |
-| `/login`, `/register`, `/forgot-password`, `/reset-password` | **Authentication & Roles** | FastAPI JWT integration + Simulated Demo Role Switcher (`admin`, `operator`, `environmental_officer`, `citizen`) |
+| `/login`, `/register`, `/forgot-password`, `/reset-password` | **Authentication & Roles** | FastAPI JWT integration with role-based access (`admin`, `operator`, `environmental_officer`, `citizen`) |
 | `/dashboard` | **Command Centre Dashboard** | 6 KPI Metric Cards, Major Interactive Leaflet Map with risk rings/layers/filters, Location Intelligence Panel, Activity Feed |
 | `/monitoring` | **Environmental Monitoring** | Open-Meteo weather & air quality triggers, Manual observation form, Multi-region Recharts comparisons, Observation Ledger |
 | `/risk-assessment` | **Multi-Disaster Risk Assessment** | 6 Hazard Selector (`flood`, `landslide`, `cyclone`, `earthquake`, `wildfire`, `drought`), RiskGauge, Factor chart, History |
@@ -78,7 +78,7 @@ No backend secrets are exposed in frontend environment variables.
 | `/alerts` | **Alert Management Centre** | Severity filters, detail view, live acknowledgement, simulated external notification channel registry |
 | `/analytics` | **Analytics & Historical Insights** | Recharts Donut, Bar & Area charts over stored application records |
 | `/administration` | **Government Administration** | Operator approval queue, RBAC matrix, ML artifact governance table (`/api/v1/models/status`), system config |
-| `/profile`, `/settings` | **Profile & Settings** | Role capabilities, Demo role preview, Dark/Light theme switcher, Reduced Motion toggle, API diagnostics |
+| `/profile`, `/settings` | **Profile & Settings** | Role capabilities, Dark/Light theme switcher, Reduced Motion toggle, API diagnostics |
 
 ---
 
