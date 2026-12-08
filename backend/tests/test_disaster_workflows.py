@@ -4,6 +4,7 @@ import pytest
 
 from app.models.enums import UserRole
 from app.services.observation_service import ObservationService
+from app.integrations.seismic.usgs import USGSComCatAdapter
 from tests.conftest import auth_headers_for, seed_verified_user
 from app.utils.time_utils import utc_now
 
@@ -94,6 +95,48 @@ def test_assessment_collects_live_weather_before_scoring(client, mock_db, monkey
     assert calls[0][:3] == ("Bengaluru", 12.9716, 77.5946)
     assert mock_db["observations"].count_documents({"source": "Open-Meteo test adapter"}) == 1
     assert response.json()[0]["risk_level"] != "unknown"
+
+
+def test_usgs_nearby_events_endpoint_returns_post_event_data(client, mock_db, monkeypatch):
+    seed_verified_user(mock_db, "seismic-env@test.org", "EnvPass#2026!", UserRole.ENVIRONMENTAL_OFFICER)
+    headers = auth_headers_for(client, "seismic-env@test.org", "EnvPass#2026!")
+
+    def fake_events(self, latitude, longitude, radius_km):
+        assert latitude == 12.9716
+        assert longitude == 77.5946
+        assert radius_km == 100
+        return {
+            "events": [
+                {
+                    "id": "usgs-test-event",
+                    "magnitude": 3.2,
+                    "place": "Test event location",
+                    "latitude": 13.0,
+                    "longitude": 77.6,
+                    "depth_km": 10.0,
+                    "distance_km": 4.5,
+                    "occurred_at": utc_now(),
+                    "url": "https://earthquake.usgs.gov/",
+                    "tsunami": False,
+                    "felt": None,
+                    "alert": None,
+                }
+            ],
+            "provider": "USGS ComCat all-day GeoJSON",
+            "queried_at": utc_now(),
+            "feed_generated_at": 1234567890,
+        }
+
+    monkeypatch.setattr(USGSComCatAdapter, "find_nearby_events", fake_events)
+    response = client.post(
+        "/api/v1/data-sources/usgs/earthquakes/nearby",
+        json={"latitude": 12.9716, "longitude": 77.5946},
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["provider"] == "USGS ComCat all-day GeoJSON"
+    assert response.json()["events"][0]["id"] == "usgs-test-event"
 
 
 def test_observation_assessment_alert_incident_and_analytics_flow(client, mock_db):
