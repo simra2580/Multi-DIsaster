@@ -94,6 +94,7 @@ Service adapters in `src/services/` are wired to the following FastAPI endpoints
 - `POST /api/v1/observations` & `GET /api/v1/observations` — Environmental observations
 - `POST /api/v1/data-sources/open-meteo/collect` — Weather model collection
 - `POST /api/v1/data-sources/open-meteo/air-quality/collect` — Air quality collection
+- `POST /api/v1/data-sources/usgs/earthquakes/nearby` — Nearby post-event earthquake events from USGS ComCat
 - `POST /api/v1/assessments/run` & `GET /api/v1/assessments` — Multi-hazard assessment & history
 - `GET /api/v1/models/status` — Artifact & feature readiness for all 6 hazards
 - `GET /api/v1/analytics/summary` — Stored record summary metrics
