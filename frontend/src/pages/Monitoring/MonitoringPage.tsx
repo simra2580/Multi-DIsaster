@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -29,6 +29,7 @@ import {
   SkeletonBlock,
 } from '@/components/common/DisclaimerBanner';
 import { ProvenanceBadge } from '@/components/common/ProvenanceBadge';
+import { seismicService, type USGSEvent } from '@/services/seismic/seismicService';
 import { formatDateTime } from '@/utils/formatters';
 
 export const MonitoringPage: React.FC = () => {
@@ -58,6 +59,34 @@ export const MonitoringPage: React.FC = () => {
   const [manualWind, setManualWind] = useState('18.5');
   const [manualPressure, setManualPressure] = useState('1010');
   const [manualNotes, setManualNotes] = useState('');
+  const [seismicEvents, setSeismicEvents] = useState<USGSEvent[]>([]);
+  const [seismicLoading, setSeismicLoading] = useState(false);
+  const [seismicError, setSeismicError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setSeismicLoading(true);
+    setSeismicError(null);
+    seismicService.findNearbyEvents({
+      latitude: selectedLocation.latitude,
+      longitude: selectedLocation.longitude,
+      radius_km: 100,
+    }).then((result) => {
+      if (active) setSeismicEvents(result.events);
+    }).catch((error: unknown) => {
+      if (active) {
+        setSeismicEvents([]);
+        setSeismicError(
+          error && typeof error === 'object' && 'message' in error
+            ? String((error as { message: unknown }).message)
+            : 'USGS earthquake feed unavailable.'
+        );
+      }
+    }).finally(() => {
+      if (active) setSeismicLoading(false);
+    });
+    return () => { active = false; };
+  }, [selectedLocation.latitude, selectedLocation.longitude]);
 
   const regionObservations = useMemo(
     () =>
@@ -436,6 +465,41 @@ export const MonitoringPage: React.FC = () => {
       )}
 
       <div className="surface-panel rounded-2xl p-5 border hairline-border space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display font-bold text-base">Recent Earthquake Events — USGS ComCat</h2>
+            <p className="text-xs text-slate-500 mt-1">Nearby events within 100 km, from the USGS all-day GeoJSON feed. This is post-event situational awareness, not earthquake prediction.</p>
+          </div>
+          <ProvenanceBadge provenance={seismicError ? 'SOURCE UNAVAILABLE' : 'LIVE DATA'} />
+        </div>
+        {seismicLoading ? (
+          <p className="text-xs text-slate-400 py-4">Loading nearby USGS events...</p>
+        ) : seismicError ? (
+          <p className="text-xs text-amber-600 dark:text-amber-300 py-2">{seismicError}</p>
+        ) : seismicEvents.length === 0 ? (
+          <p className="text-xs text-slate-400 py-4">No events were returned within 100 km in the current USGS feed.</p>
+        ) : (
+          <div className="space-y-2">
+            {seismicEvents.slice(0, 8).map((event) => (
+              <div key={event.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border hairline-border p-3">
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm">{event.place}</div>
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    {formatDateTime(event.occurred_at)} · Depth {event.depth_km.toFixed(1)} km
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 text-xs font-mono">
+                  <span className="font-bold">M {event.magnitude ?? '—'}</span>
+                  <span>{event.distance_km.toFixed(1)} km away</span>
+                  {event.url && <a href={event.url} target="_blank" rel="noreferrer" className="text-cyan-600 hover:underline">USGS details</a>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="surface-panel rounded-2xl p-5 border hairline-border space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Radio className="w-4 h-4 text-indigo-400" />
@@ -448,7 +512,7 @@ export const MonitoringPage: React.FC = () => {
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           {[
             { name: 'Open-Meteo Weather & AQI', status: 'Adapter Implemented', desc: 'Collects weather/AQI model estimates when enabled and online.' },
-            { name: 'USGS ComCat Seismic Feed', status: 'Contract Ready', desc: 'Post-event GeoJSON integration point for external API team.' },
+            { name: 'USGS ComCat Seismic Feed', status: 'Adapter Implemented', desc: 'Loads nearby post-event earthquake events from the live all-day GeoJSON feed.' },
             { name: 'NASA FIRMS Active Fire', status: 'Key Required', desc: 'Requires NASA_FIRMS_MAP_KEY configuration in backend/.env.' },
             { name: 'Physical IoT Sensor Stream', status: 'Pending Integration', desc: 'Ingestion schema ready for river gauges & soil moisture nodes.' },
           ].map((adapter) => (
