@@ -162,7 +162,7 @@ export const RiskAssessmentPage: React.FC = () => {
       <DisclaimerBanner
         variant="warning"
         title="Rule-Based Baseline & Untrained ML Contract"
-        description="Assessments evaluate persisted MongoDB observations from the selected lookback window using documented rule-based thresholds. If no stored observations exist, risk level is honestly reported as UNKNOWN. Trained ML predictions remain gated until validated artifacts are provided."
+        description="Before scoring, the system attempts to collect a fresh Open-Meteo weather-model estimate and store it in MongoDB. If the provider is unavailable, it falls back to the most recent stored observation and records that limitation. Scores use documented rule-based thresholds, not trained ML predictions; missing evidence is reported as UNKNOWN."
       />
 
       <div className="space-y-2.5">
