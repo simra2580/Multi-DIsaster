@@ -21,6 +21,7 @@ from app.api.v1 import (
     observations,
     recommendations,
     routes,
+    seismic,
     users,
 )
 from app.core.config import get_settings
@@ -99,6 +100,7 @@ def create_app() -> FastAPI:
     app.include_router(recommendations.router, prefix=prefix)
     app.include_router(hospitals.router, prefix=prefix)
     app.include_router(routes.router, prefix=prefix)
+    app.include_router(seismic.router, prefix=prefix)
     app.include_router(analytics.router, prefix=prefix)
     app.include_router(administration.router, prefix=prefix)
 
