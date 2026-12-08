@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+import math
+from abc import ABC, abstractmethod
+from typing import Any, Dict, List, Tuple
+
+import httpx
+
+from app.core.config import get_settings
+from app.utils.time_utils import utc_now
+
+
+def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371.0
+    d_lat = math.radians(lat2 - lat1)
+    d_lon = math.radians(lon2 - lon1)
+    a = (
+        math.sin(d_lat / 2) ** 2
+        + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(d_lon / 2) ** 2
+    )
+    return round(r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a)), 2)
+
+
+class GeographicProviderAdapter(ABC):
+    """Contract for facility discovery & route estimation adapters."""
+
+    @abstractmethod
+    def find_nearby_hospitals(self, latitude: float, longitude: float, radius_m: int) -> List[Dict[str, Any]]:
+        ...
+
+    @abstractmethod
+    def estimate_route(
+        self,
+        origin_lat: float,
+        origin_lon: float,
+        destination_lat: float,
+        destination_lon: float,
+    ) -> Dict[str, Any]:
+        ...
+
+
+class OverpassOSRMAdapter(GeographicProviderAdapter):
+    """OpenStreetMap Overpass & OSRM HTTPX adapter. Never fabricates facilities or routes."""
+
+    def find_nearby_hospitals(self, latitude: float, longitude: float, radius_m: int) -> List[Dict[str, Any]]:
+        settings = get_settings()
+        capped_radius = min(radius_m, settings.MAX_SEARCH_RADIUS_M)
+        query = f"""
+        [out:json][timeout:12];
+        (
+          node["amenity"~"hospital|clinic|doctors|pharmacy"](around:{capped_radius},{latitude},{longitude});
+          way["amenity"~"hospital|clinic"](around:{capped_radius},{latitude},{longitude});
+        );
+        out center 25;
+        """
+        with httpx.Client(timeout=15.0) as client:
+            resp = client.post(settings.OVERPASS_URL, data={"data": query})
+            resp.raise_for_status()
+            data = resp.json()
+
+        facilities: List[Dict[str, Any]] = []
+        now = utc_now()
+        for el in data.get("elements", []):
+            tags = el.get("tags") or {}
+            el_lat = el.get("lat") or (el.get("center") or {}).get("lat")
+            el_lon = el.get("lon") or (el.get("center") or {}).get("lon")
+            if el_lat is None or el_lon is None:
+                continue
+            amenity = tags.get("amenity", "hospital")
+            category = "emergency_centre" if tags.get("emergency") == "yes" else amenity
+            if category not in {"hospital", "clinic", "emergency_centre", "pharmacy"}:
+                category = "clinic"
+            facilities.append(
+                {
+                    "id": f"osm-{el.get('type', 'node')}-{el.get('id')}",
+                    "name": tags.get("name") or f"Unnamed {category.replace('_', ' ').title()} (OSM)",
+                    "category": category,
+                    "latitude": float(el_lat),
+                    "longitude": float(el_lon),
+                    "distance_km": haversine_km(latitude, longitude, float(el_lat), float(el_lon)),
+                    "address": tags.get("addr:full") or tags.get("addr:street"),
+                    "phone": tags.get("phone") or tags.get("contact:phone"),
+                    "osm_id": str(el.get("id")),
+                    "data_source": "OpenStreetMap Overpass",
+                    "last_updated": now,
+                }
+            )
+        facilities.sort(key=lambda item: item["distance_km"])
+        return facilities
+
+    def estimate_route(
+        self,
+        origin_lat: float,
+        origin_lon: float,
+        destination_lat: float,
+        destination_lon: float,
+    ) -> Dict[str, Any]:
+        settings = get_settings()
+        base = settings.OSRM_BASE_URL.rstrip("/")
+        url = (
+            f"{base}/route/v1/driving/"
+            f"{origin_lon},{origin_lat};{destination_lon},{destination_lat}"
+        )
+        params = {"overview": "full", "geometries": "geojson", "steps": "true"}
+        with httpx.Client(timeout=12.0) as client:
+            resp = client.get(url, params=params)
+            resp.raise_for_status()
+            payload = resp.json()
+
+        routes = payload.get("routes") or []
+        if not routes:
+            raise RuntimeError("OSRM returned no drivable route between the selected coordinates.")
+
+        best = routes[0]
+        raw_coords = (best.get("geometry") or {}).get("coordinates") or []
+        coordinates: List[Tuple[float, float]] = [(float(c[1]), float(c[0])) for c in raw_coords]
+        steps = []
+        for leg in best.get("legs", []):
+            for st in leg.get("steps", [])[:25]:
+                maneuver = st.get("maneuver") or {}
+                name = st.get("name") or "road segment"
+                m_type = maneuver.get("type", "continue").replace("_", " ").title()
+                steps.append(
+                    {
+                        "instruction": f"{m_type} onto {name}",
+                        "distance_m": float(st.get("distance", 0.0)),
+                        "duration_s": float(st.get("duration", 0.0)),
+                    }
+                )
+
+        return {
+            "distance_km": round(float(best.get("distance", 0.0)) / 1000.0, 2),
+            "duration_minutes": round(float(best.get("duration", 0.0)) / 60.0, 1),
+            "coordinates": coordinates,
+            "steps": steps,
+            "provider": "OSRM Public Routing Service",
+        }
