@@ -4,7 +4,9 @@ export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 ).replace(/\/+$/, '');
 
-export const API_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS || 15000);
+// Render free instances can need up to about a minute to wake after inactivity.
+// Keep requests alive long enough for a cold start; override with VITE_API_TIMEOUT_MS if needed.
+export const API_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS || 65000);
 
 export const ACCESS_TOKEN_KEY = 'aegisgrid_access_token';
 export const REFRESH_TOKEN_KEY = 'aegisgrid_refresh_token';

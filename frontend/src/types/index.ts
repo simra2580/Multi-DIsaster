@@ -111,8 +111,9 @@ export interface ContributingFactor {
   unit?: string | null;
   threshold_reference?: string | null;
   contribution_weight: number;
-  impact: 'elevating' | 'stabilizing' | 'missing';
+  impact: 'elevating' | 'stabilizing' | 'missing' | 'increasing' | 'decreasing' | 'neutral';
   explanation: string;
+  shap_value?: number | null;
 }
 
 export interface RiskAssessmentResult {
@@ -136,6 +137,10 @@ export interface RiskAssessmentResult {
   limitations: string[];
   recommendations: string[];
   summary_explanation: string;
+  explanation_method?: string | null;
+  shap_base_value?: number | null;
+  shap_output_value?: number | null;
+  explanation_details?: Record<string, unknown> | null;
   status: string;
   provenance: DataProvenance;
 }

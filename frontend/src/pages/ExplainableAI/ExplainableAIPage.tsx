@@ -4,11 +4,8 @@ import {
   AlertTriangle,
   BrainCircuit,
   CheckCircle2,
-  Cpu,
-  Database,
   Eye,
   HelpCircle,
-  Layers,
   XCircle,
 } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
@@ -23,6 +20,7 @@ export const ExplainableAIPage: React.FC = () => {
   const [selectedId, setSelectedId] = useState<string>('');
 
   const current = assessments.find((a) => a.id === selectedId) ?? assessments[0];
+  const isTrainedModel = current?.assessment_method === 'artifact_gated_ml';
 
   if (!current) {
     return (
@@ -78,8 +76,10 @@ export const ExplainableAIPage: React.FC = () => {
 
       <DisclaimerBanner
         variant="info"
-        title="Epistemic Honesty: Evidence Coverage vs. Disaster Probability"
-        description="Evidence Coverage (%) measures how complete the observed input evidence is — NOT the probability that a disaster will occur. Current explanations are rule-based; SHAP attributions are disabled until validated ML models are attached."
+        title={isTrainedModel ? "Local TreeSHAP Explanation: Individual Model Prediction" : "Epistemic Honesty: Evidence Coverage vs. Disaster Probability"}
+        description={isTrainedModel
+          ? "The score is the fitted model's probability for its configured positive class. Each factor uses local TreeSHAP values for this assessment. Positive values raise and negative values lower the model output relative to the training-background baseline; SHAP is not causal attribution. Review the dataset and held-out metrics before operational use."
+          : "Evidence Coverage (%) measures how complete the observed input evidence is — NOT the probability that a disaster will occur. This assessment uses a documented rule-based baseline, not a trained ML model."}
       />
 
       <div className="grid lg:grid-cols-12 gap-5">
@@ -121,7 +121,7 @@ export const ExplainableAIPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <BrainCircuit className="w-5 h-5 text-cyan-500" />
               <h2 className="font-display font-bold text-lg">
-                Rule-Based Factor Attribution Breakdown
+                {isTrainedModel ? 'Local TreeSHAP Factor Contributions' : 'Rule-Based Factor Attribution Breakdown'}
               </h2>
             </div>
             <span className="text-xs font-mono text-slate-400">
@@ -133,12 +133,20 @@ export const ExplainableAIPage: React.FC = () => {
             {current.summary_explanation}
           </p>
 
+          {isTrainedModel && (
+            <div className="grid sm:grid-cols-3 gap-3 text-xs">
+              <div className="p-3 rounded-xl border hairline-border bg-slate-100/70 dark:bg-slate-900/70"><span className="block text-[10px] font-mono text-slate-400">EXPLAINER</span><strong className="block mt-1">{current.explanation_method || 'TreeSHAP'}</strong></div>
+              <div className="p-3 rounded-xl border hairline-border bg-slate-100/70 dark:bg-slate-900/70"><span className="block text-[10px] font-mono text-slate-400">BASELINE OUTPUT</span><strong className="block mt-1">{current.shap_base_value ?? '—'}%</strong></div>
+              <div className="p-3 rounded-xl border hairline-border bg-slate-100/70 dark:bg-slate-900/70"><span className="block text-[10px] font-mono text-slate-400">SHAP RECONSTRUCTED OUTPUT</span><strong className="block mt-1">{current.shap_output_value ?? '—'}%</strong></div>
+            </div>
+          )}
+
           <div className="space-y-3">
             {current.contributing_factors.map((factor) => {
               const badgeColor =
-                factor.impact === 'elevating'
+                factor.impact === 'elevating' || factor.impact === 'increasing'
                   ? 'bg-orange-500/12 text-orange-600 dark:text-orange-300 border-orange-500/30'
-                  : factor.impact === 'missing'
+                  : factor.impact === 'missing' || factor.impact === 'neutral'
                     ? 'bg-slate-500/12 text-slate-500 dark:text-slate-300 border-slate-500/30'
                     : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-300 border-emerald-500/30';
 
@@ -159,7 +167,7 @@ export const ExplainableAIPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="grid sm:grid-cols-3 gap-2 text-xs">
+                  <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-2 text-xs">
                     <div>
                       <span className="text-slate-400 block text-[10px] font-mono">OBSERVED VALUE</span>
                       <span className="font-mono font-semibold">
@@ -172,6 +180,14 @@ export const ExplainableAIPage: React.FC = () => {
                       <span className="text-slate-400 block text-[10px] font-mono">REFERENCE THRESHOLD</span>
                       <span className="font-mono">{factor.threshold_reference || 'N/A'}</span>
                     </div>
+                    {isTrainedModel && (
+                      <div>
+                        <span className="text-slate-400 block text-[10px] font-mono">LOCAL SHAP VALUE</span>
+                        <span className="font-mono font-semibold">
+                          {factor.shap_value != null ? `${factor.shap_value > 0 ? '+' : ''}${(factor.shap_value * 100).toFixed(2)} pp` : 'Unavailable'}
+                        </span>
+                      </div>
+                    )}
                     <div>
                       <span className="text-slate-400 block text-[10px] font-mono">CONTRIBUTION WEIGHT</span>
                       <div className="flex items-center gap-2 mt-0.5">
@@ -249,25 +265,16 @@ export const ExplainableAIPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="surface-panel rounded-2xl p-5 border hairline-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-indigo-400" />
-            <span className="font-display font-bold text-sm">
-              AI/ML Explainability Handover Slot (SHAP / Calibration Curves)
-            </span>
-            <ProvenanceBadge provenance="PLANNED INTEGRATION" />
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-3xl">
-            Prepared for the AI/ML team to attach validated model feature attributions once trained artifacts pass chronological and spatial split gates.
-          </p>
+      <div className="surface-panel rounded-2xl p-5 border hairline-border space-y-2">
+        <div className="flex items-center gap-2 font-display font-bold text-sm">
+          <Eye className="w-4 h-4 text-cyan-500" />
+          Interpreting local SHAP values
         </div>
-        <div className="flex items-center gap-2 text-xs font-mono text-slate-400 shrink-0">
-          <Cpu className="w-4 h-4" />
-          <Database className="w-4 h-4" />
-          <Eye className="w-4 h-4" />
-          <span>Artifact-Gated</span>
-        </div>
+        <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+          TreeSHAP decomposes an individual prediction into feature-level contributions relative to a training-data background sample.
+          Positive SHAP values push the model output upward; negative values push it downward. Contribution weight is each feature's
+          share of the absolute local attribution, not its probability impact. This explains model behaviour, not causality.
+        </p>
       </div>
     </div>
   );

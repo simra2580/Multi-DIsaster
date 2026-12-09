@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     USGS_FEED_ENABLED: bool = True
     NASA_FIRMS_MAP_KEY: str = ""
     OVERPASS_URL: str = "https://overpass-api.de/api/interpreter"
+    OVERPASS_FALLBACK_URLS_RAW: str = "https://overpass.private.coffee/api/interpreter"
     OSRM_BASE_URL: str = "https://router.project-osrm.org"
     DEFAULT_SEARCH_RADIUS_M: int = 10000
     MAX_SEARCH_RADIUS_M: int = 50000
