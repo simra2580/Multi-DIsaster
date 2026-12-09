@@ -21,7 +21,7 @@ def parse_args() -> argparse.Namespace:
         )
     )
     parser.add_argument("--csv", required=True, help="Path to the labelled CSV dataset.")
-    parser.add_argument("--hazard", required=True, choices=["flood", "landslide", "cyclone", "wildfire", "drought", "earthquake"])
+    parser.add_argument("--hazard", required=True, choices=["flood", "landslide", "cyclone", "wildfire", "drought"])
     parser.add_argument("--target", required=True, help="Binary target column (0/1).")
     parser.add_argument(
         "--features",
