@@ -31,6 +31,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-dir", default="artifacts/models")
     parser.add_argument("--test-size", type=float, default=0.2)
     parser.add_argument("--random-state", type=int, default=42)
+    split = parser.add_mutually_exclusive_group(required=True)
+    split.add_argument("--group-column", help="Group identifier (e.g. event_id or region_id); groups are kept entirely in train or test.")
+    split.add_argument("--time-column", help="Timestamp column; latest records are held out as the test set.")
     return parser.parse_args()
 
 
@@ -44,11 +47,14 @@ def main() -> None:
 
     frame = pd.read_csv(args.csv)
     required = [*feature_names, args.target]
+    split_column = args.group_column or args.time_column
+    if split_column not in frame.columns:
+        raise SystemExit(f"Dataset is missing split column: {split_column}")
     missing = [name for name in required if name not in frame.columns]
     if missing:
         raise SystemExit(f"Dataset is missing required columns: {', '.join(missing)}")
 
-    data = frame[required].copy()
+    data = frame[[*required, split_column]].copy()
     data[args.target] = pd.to_numeric(data[args.target], errors="coerce")
     data = data.dropna(subset=[args.target])
     labels = sorted(data[args.target].unique().tolist())
@@ -66,13 +72,35 @@ def main() -> None:
     if data[args.target].value_counts().min() < 2:
         raise SystemExit("Each target class needs at least two rows.")
 
-    x_train, x_test, y_train, y_test = train_test_split(
-        data[feature_names],
-        data[args.target].astype(int),
-        test_size=args.test_size,
-        random_state=args.random_state,
-        stratify=data[args.target].astype(int),
-    )
+    if args.time_column:
+        timestamps = pd.to_datetime(data[args.time_column], errors="coerce", utc=True)
+        valid = timestamps.notna()
+        data = data.loc[valid].copy()
+        timestamps = timestamps.loc[valid]
+        order = timestamps.sort_values().index
+        split_at = int(len(order) * (1.0 - args.test_size))
+        train_idx, test_idx = order[:split_at], order[split_at:]
+    else:
+        from sklearn.model_selection import GroupShuffleSplit
+
+        splitter = GroupShuffleSplit(
+            n_splits=1,
+            test_size=args.test_size,
+            random_state=args.random_state,
+        )
+        train_positions, test_positions = next(
+            splitter.split(data[feature_names], data[args.target], groups=data[args.group_column])
+        )
+        train_idx, test_idx = data.index[train_positions], data.index[test_positions]
+
+    x_train, x_test = data.loc[train_idx, feature_names], data.loc[test_idx, feature_names]
+    y_train = data.loc[train_idx, args.target].astype(int)
+    y_test = data.loc[test_idx, args.target].astype(int)
+    if set(y_train.unique()) != {0, 1} or set(y_test.unique()) != {0, 1}:
+        raise SystemExit(
+            "Both 0 and 1 labels must appear in train and held-out test sets. "
+            "Use more labelled events or choose a suitable time/group split."
+        )
 
     model = Pipeline([
         ("imputer", SimpleImputer(strategy="median")),
@@ -115,6 +143,8 @@ def main() -> None:
         "dataset_file_name": Path(args.csv).name,
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "target_column": args.target,
+        "validation_split": "chronological" if args.time_column else "group-held-out",
+        "validation_split_column": split_column,
         "positive_class_meaning": "Define and document the meaning of target value 1 in the source dataset.",
     }
 
