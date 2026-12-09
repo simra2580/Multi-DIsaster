@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from pydantic import BaseModel, Field
 
@@ -26,6 +26,7 @@ class ContributingFactorOut(BaseModel):
     contribution_weight: float = Field(ge=0, le=100)
     impact: str  # elevating | stabilizing | missing
     explanation: str
+    shap_value: Optional[float] = None
 
 
 class AssessmentOut(BaseModel):
@@ -49,6 +50,10 @@ class AssessmentOut(BaseModel):
     limitations: List[str]
     recommendations: List[str]
     summary_explanation: str
+    explanation_method: Optional[str] = None
+    shap_base_value: Optional[float] = None
+    shap_output_value: Optional[float] = None
+    explanation_details: Optional[Dict[str, Any]] = None
     status: str = "completed"
     requested_by: Optional[str] = None
 
