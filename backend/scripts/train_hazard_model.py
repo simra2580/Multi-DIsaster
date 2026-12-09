@@ -24,6 +24,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--hazard", required=True, choices=["flood", "landslide", "cyclone", "wildfire", "drought"])
     parser.add_argument("--target", required=True, help="Binary target column (0/1).")
     parser.add_argument(
+        "--positive-class-meaning",
+        required=True,
+        help="Plain-language meaning of target value 1 (e.g. observed flood event within 24 hours).",
+    )
+    parser.add_argument(
         "--features",
         required=True,
         help="Comma-separated numeric feature columns; use the same field names as live observations where applicable.",
@@ -145,7 +150,11 @@ def main() -> None:
         "target_column": args.target,
         "validation_split": "chronological" if args.time_column else "group-held-out",
         "validation_split_column": split_column,
-        "positive_class_meaning": "Define and document the meaning of target value 1 in the source dataset.",
+        "positive_class_meaning": args.positive_class_meaning,
+        # A small, deterministic training-only reference sample anchors local TreeSHAP.
+        "shap_background": x_train.sample(
+            n=min(100, len(x_train)), random_state=args.random_state
+        ).to_numpy(dtype=float).tolist(),
     }
 
     output_dir = Path(args.output_dir)
@@ -155,7 +164,8 @@ def main() -> None:
     print(f"Saved model artifact: {output_path}")
     print(f"Held-out metrics: {metrics}")
     print("IMPORTANT: Review dataset licence, geography, time leakage, class balance and held-out performance before deployment.")
-    print("Feature importance is not SHAP and this model is not an operational early-warning authority.")
+    print("Local explanations: TreeSHAP using the saved training-only background sample.")
+    print("SHAP explains model output, not causality or a guaranteed disaster outcome.")
 
 
 if __name__ == "__main__":
