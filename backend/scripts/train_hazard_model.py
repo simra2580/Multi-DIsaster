@@ -134,7 +134,7 @@ def main() -> None:
     classifier = model.named_steps["classifier"]
     artifact = {
         "model": model,
-        "model_version": "aegisgrid-random-forest-v1",
+        "model_version": "aegisgrid-random-forest-tree-shap-v2",
         "hazard_type": args.hazard,
         "feature_names": feature_names,
         "positive_class": 1,
