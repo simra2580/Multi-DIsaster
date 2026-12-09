@@ -45,13 +45,21 @@ class OverpassOSRMAdapter(GeographicProviderAdapter):
     def find_nearby_hospitals(self, latitude: float, longitude: float, radius_m: int) -> List[Dict[str, Any]]:
         settings = get_settings()
         capped_radius = min(radius_m, settings.MAX_SEARCH_RADIUS_M)
+        # OSM facilities are tagged inconsistently: many use amenity=*, while
+        # others use healthcare=*. Include nodes, ways and relations, and allow
+        # a larger result window so nearby pharmacies/doctors do not crowd out
+        # hospital and clinic records in dense cities.
         query = f"""
-        [out:json][timeout:12];
+        [out:json][timeout:20];
         (
           node["amenity"~"hospital|clinic|doctors|pharmacy"](around:{capped_radius},{latitude},{longitude});
-          way["amenity"~"hospital|clinic"](around:{capped_radius},{latitude},{longitude});
+          way["amenity"~"hospital|clinic|doctors|pharmacy"](around:{capped_radius},{latitude},{longitude});
+          relation["amenity"~"hospital|clinic"](around:{capped_radius},{latitude},{longitude});
+          node["healthcare"~"hospital|clinic|doctor|centre|pharmacy"](around:{capped_radius},{latitude},{longitude});
+          way["healthcare"~"hospital|clinic|doctor|centre|pharmacy"](around:{capped_radius},{latitude},{longitude});
+          relation["healthcare"~"hospital|clinic|centre"](around:{capped_radius},{latitude},{longitude});
         );
-        out center 25;
+        out center 100;
         """
         # Public Overpass instances are best-effort services. Try the configured
         # primary first, then explicitly configured fallback instances.
@@ -64,7 +72,7 @@ class OverpassOSRMAdapter(GeographicProviderAdapter):
         data = None
         last_error: Exception | None = None
         with httpx.Client(
-            timeout=httpx.Timeout(25.0, connect=10.0),
+            timeout=httpx.Timeout(35.0, connect=10.0),
             headers={"User-Agent": "AegisGridAI/2.0 (OpenStreetMap facility discovery)"},
         ) as client:
             for endpoint in endpoints:
@@ -82,6 +90,7 @@ class OverpassOSRMAdapter(GeographicProviderAdapter):
             )
 
         facilities: List[Dict[str, Any]] = []
+        seen_ids: set[str] = set()
         now = utc_now()
         for el in data.get("elements", []):
             tags = el.get("tags") or {}
@@ -89,13 +98,22 @@ class OverpassOSRMAdapter(GeographicProviderAdapter):
             el_lon = el.get("lon") or (el.get("center") or {}).get("lon")
             if el_lat is None or el_lon is None:
                 continue
-            amenity = tags.get("amenity", "hospital")
-            category = "emergency_centre" if tags.get("emergency") == "yes" else amenity
+
+            element_id = f"osm-{el.get('type', 'node')}-{el.get('id')}"
+            if element_id in seen_ids:
+                continue
+            seen_ids.add(element_id)
+
+            raw_category = tags.get("amenity") or tags.get("healthcare") or "hospital"
+            category = "emergency_centre" if tags.get("emergency") == "yes" else raw_category
+            if category in {"doctors", "doctor", "centre", "health_post"}:
+                category = "clinic"
             if category not in {"hospital", "clinic", "emergency_centre", "pharmacy"}:
                 category = "clinic"
+
             facilities.append(
                 {
-                    "id": f"osm-{el.get('type', 'node')}-{el.get('id')}",
+                    "id": element_id,
                     "name": tags.get("name") or f"Unnamed {category.replace('_', ' ').title()} (OSM)",
                     "category": category,
                     "latitude": float(el_lat),
