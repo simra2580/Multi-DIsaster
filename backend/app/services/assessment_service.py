@@ -384,18 +384,18 @@ class AssessmentService:
         }
         try:
             prediction = self.ml_registry.predict(hazard, features)
-        except (ValueError, TypeError) as exc:
+        except Exception as exc:
             return {
                 "risk_score": None,
                 "risk_level": RiskLevel.UNKNOWN.value,
                 "assessment_method": AssessmentMethod.UNAVAILABLE.value,
-                "model_version": "trained-model-input-mismatch",
+                "model_version": "trained-model-explanation-failed",
                 "model_status": "insufficient_evidence",
                 "evidence_coverage_pct": 0.0,
                 "contributing_factors": [],
                 "available_features": [key for key, value in features.items() if value is not None],
                 "missing_features": [str(exc)],
-                "limitations": ["The trained artifact could not be evaluated with the current observation schema."],
+                "limitations": ["The trained model or its local SHAP explainer could not be evaluated for this observation."],
                 "summary_explanation": f"Trained model skipped: {exc}",
             }
 
