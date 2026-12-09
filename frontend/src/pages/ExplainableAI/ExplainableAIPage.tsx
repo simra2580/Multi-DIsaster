@@ -23,6 +23,7 @@ export const ExplainableAIPage: React.FC = () => {
   const [selectedId, setSelectedId] = useState<string>('');
 
   const current = assessments.find((a) => a.id === selectedId) ?? assessments[0];
+  const isTrainedModel = current?.assessment_method === 'artifact_gated_ml';
 
   if (!current) {
     return (
@@ -78,8 +79,10 @@ export const ExplainableAIPage: React.FC = () => {
 
       <DisclaimerBanner
         variant="info"
-        title="Epistemic Honesty: Evidence Coverage vs. Disaster Probability"
-        description="Evidence Coverage (%) measures how complete the observed input evidence is — NOT the probability that a disaster will occur. Current explanations are rule-based; SHAP attributions are disabled until validated ML models are attached."
+        title={isTrainedModel ? "Trained Model Output: Probability and Feature Importance" : "Epistemic Honesty: Evidence Coverage vs. Disaster Probability"}
+        description={isTrainedModel
+          ? "The score is the fitted model's probability for its configured positive class. The displayed feature importance is global model importance, NOT SHAP or causal attribution. Review the dataset and held-out metrics before operational use."
+          : "Evidence Coverage (%) measures how complete the observed input evidence is — NOT the probability that a disaster will occur. This assessment uses a documented rule-based baseline, not a trained ML model."}
       />
 
       <div className="grid lg:grid-cols-12 gap-5">
@@ -121,7 +124,7 @@ export const ExplainableAIPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <BrainCircuit className="w-5 h-5 text-cyan-500" />
               <h2 className="font-display font-bold text-lg">
-                Rule-Based Factor Attribution Breakdown
+                {isTrainedModel ? 'Model Feature Importance Breakdown' : 'Rule-Based Factor Attribution Breakdown'}
               </h2>
             </div>
             <span className="text-xs font-mono text-slate-400">
