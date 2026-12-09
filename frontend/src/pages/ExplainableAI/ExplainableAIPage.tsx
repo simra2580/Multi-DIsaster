@@ -279,7 +279,6 @@ export const ExplainableAIPage: React.FC = () => {
           share of the absolute local attribution, not its probability impact. This explains model behaviour, not causality.
         </p>
       </div>
-div>
     </div>
   );
 };
