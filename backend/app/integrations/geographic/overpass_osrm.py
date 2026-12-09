@@ -50,7 +50,7 @@ class OverpassOSRMAdapter(GeographicProviderAdapter):
         # a larger result window so nearby pharmacies/doctors do not crowd out
         # hospital and clinic records in dense cities.
         query = f"""
-        [out:json][timeout:20];
+        [out:json][timeout:15];
         (
           node["amenity"~"hospital|clinic|doctors|pharmacy"](around:{capped_radius},{latitude},{longitude});
           way["amenity"~"hospital|clinic|doctors|pharmacy"](around:{capped_radius},{latitude},{longitude});
@@ -61,18 +61,29 @@ class OverpassOSRMAdapter(GeographicProviderAdapter):
         );
         out center 100;
         """
-        # Public Overpass instances are best-effort services. Try the configured
-        # primary first, then explicitly configured fallback instances.
+        # The default global Overpass endpoint has had a prolonged outage.
+        # Prefer the non-profit global instance and the Asia regional mirror,
+        # then try any deployment-specific primary/fallback URLs. Keep each
+        # attempt bounded so sequential retries fit inside the frontend's
+        # 65-second API timeout.
         fallback_urls = [
             item.strip()
             for item in settings.OVERPASS_FALLBACK_URLS_RAW.split(",")
             if item.strip()
         ]
-        endpoints = list(dict.fromkeys([settings.OVERPASS_URL, *fallback_urls]))
+        preferred_urls = [
+            "https://overpass.private.coffee/api/interpreter",
+            "https://ovp.dresel.systems/api-as/interpreter",
+        ]
+        endpoints = list(dict.fromkeys([
+            *preferred_urls,
+            settings.OVERPASS_URL,
+            *fallback_urls,
+        ]))
         data = None
-        last_error: Exception | None = None
+        errors: List[str] = []
         with httpx.Client(
-            timeout=httpx.Timeout(35.0, connect=10.0),
+            timeout=httpx.Timeout(18.0, connect=5.0),
             headers={"User-Agent": "AegisGridAI/2.0 (OpenStreetMap facility discovery)"},
         ) as client:
             for endpoint in endpoints:
@@ -80,14 +91,15 @@ class OverpassOSRMAdapter(GeographicProviderAdapter):
                     resp = client.post(endpoint, data={"data": query})
                     resp.raise_for_status()
                     data = resp.json()
-                    break
+                    if isinstance(data, dict) and "elements" in data:
+                        break
+                    raise ValueError("Overpass returned an unexpected JSON response")
                 except (httpx.HTTPError, ValueError) as exc:
-                    last_error = exc
+                    errors.append(f"{endpoint}: {exc}")
 
-        if data is None:
-            raise RuntimeError(
-                f"All configured Overpass providers failed: {last_error or 'no response'}"
-            )
+        if data is None or "elements" not in data:
+            detail = " | ".join(errors) if errors else "no provider returned data"
+            raise RuntimeError(f"All Overpass providers failed: {detail}")
 
         facilities: List[Dict[str, Any]] = []
         seen_ids: set[str] = set()
