@@ -8,10 +8,12 @@ import {
   Navigation,
   ShieldCheck,
   Siren,
+  Activity,
 } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { alertsService } from '@/services/alerts/alertsService';
 import { hospitalsService } from '@/services/hospitals/hospitalsService';
+import { seismicService, type USGSEvent } from '@/services/seismic/seismicService';
 import { ApiErrorBanner, DisclaimerBanner, EmptyState } from '@/components/common/DisclaimerBanner';
 import { ProvenanceBadge } from '@/components/common/ProvenanceBadge';
 import { RiskBadge } from '@/components/common/RiskBadge';
@@ -37,6 +39,10 @@ export const EmergencyResponsePage: React.FC = () => {
   const [recommendations, setRecommendations] = useState<RecommendationResponse | null>(null);
   const [nearbyHospitals, setNearbyHospitals] = useState<HospitalFacility[]>([]);
   const [hospUnavailableMsg, setHospUnavailableMsg] = useState<string | null>(null);
+  const [earthquakes, setEarthquakes] = useState<USGSEvent[]>([]);
+  const [seismicError, setSeismicError] = useState<string | null>(null);
+  const [seismicLoading, setSeismicLoading] = useState(false);
+  const [seismicProvider, setSeismicProvider] = useState('USGS ComCat');
 
   const criticalAndHighLocations = useMemo(
     () =>
@@ -84,6 +90,32 @@ export const EmergencyResponsePage: React.FC = () => {
           setNearbyHospitals([]);
           setHospUnavailableMsg('Unable to query nearby hospitals.');
         }
+      });
+
+    setSeismicLoading(true);
+    setSeismicError(null);
+    seismicService
+      .findNearbyEvents({
+        latitude: selectedLocation.latitude,
+        longitude: selectedLocation.longitude,
+        radius_km: 500,
+      })
+      .then((res) => {
+        if (!active) return;
+        setEarthquakes(res.events);
+        setSeismicProvider(res.provider);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setEarthquakes([]);
+        setSeismicError(
+          err && typeof err === 'object' && 'message' in err
+            ? String((err as { message: unknown }).message)
+            : 'USGS earthquake feed is currently unavailable.'
+        );
+      })
+      .finally(() => {
+        if (active) setSeismicLoading(false);
       });
 
     return () => {
@@ -135,6 +167,47 @@ export const EmergencyResponsePage: React.FC = () => {
         title="Decision-Support Guidance Notice"
         description="Preparedness recommendations are documented rule-based guidance and NEVER replace official evacuation or emergency dispatch directives from local disaster management authorities."
       />
+
+      <section className="surface-panel rounded-2xl p-5 border hairline-border space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-display font-bold text-base">
+            <Activity className="w-4 h-4 text-cyan-500" />
+            Recent Earthquakes Near {selectedLocation.region}
+          </div>
+          <span className="text-[10px] font-mono uppercase text-slate-400">{seismicProvider} • past 24 hours</span>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Live post-event earthquake observations within 500 km, sourced from USGS ComCat. This is event monitoring, not earthquake prediction.
+        </p>
+        {seismicLoading ? (
+          <p className="text-xs text-slate-400 py-3">Loading recent USGS earthquake events…</p>
+        ) : seismicError ? (
+          <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs text-amber-700 dark:text-amber-300">
+            USGS feed unavailable: {seismicError}
+          </div>
+        ) : earthquakes.length === 0 ? (
+          <p className="text-xs text-slate-400 py-3">No events returned by the USGS past-24-hour feed within 500 km of this location. This does not mean earthquake risk is zero.</p>
+        ) : (
+          <div className="grid md:grid-cols-2 gap-2.5">
+            {earthquakes.slice(0, 6).map((event) => (
+              <div key={event.id} className="p-3 rounded-xl bg-slate-100/70 dark:bg-slate-900/70 border hairline-border flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold">M{event.magnitude ?? 'N/A'} • {event.place}</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    {event.distance_km.toFixed(1)} km away • Depth {event.depth_km.toFixed(1)} km
+                  </div>
+                  <div className="text-[10px] text-slate-400 mt-1">{formatRelativeTime(event.occurred_at)}</div>
+                </div>
+                {event.url && (
+                  <a href={event.url} target="_blank" rel="noreferrer" className="text-xs text-cyan-600 dark:text-cyan-400 hover:underline shrink-0">
+                    USGS details
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <div className="grid lg:grid-cols-12 gap-5">
         <div className="lg:col-span-5 space-y-5">
