@@ -4,11 +4,8 @@ import {
   AlertTriangle,
   BrainCircuit,
   CheckCircle2,
-  Cpu,
-  Database,
   Eye,
   HelpCircle,
-  Layers,
   XCircle,
 } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
