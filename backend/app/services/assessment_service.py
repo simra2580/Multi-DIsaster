@@ -358,6 +358,50 @@ class AssessmentService:
             ),
         }
 
+    def _evaluate_trained_model(
+        self,
+        hazard: HazardType,
+        obs: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        if obs is None:
+            return {
+                "risk_score": None,
+                "risk_level": RiskLevel.UNKNOWN.value,
+                "assessment_method": AssessmentMethod.UNAVAILABLE.value,
+                "model_version": "trained-model-insufficient-data",
+                "model_status": "insufficient_evidence",
+                "evidence_coverage_pct": 0.0,
+                "contributing_factors": [],
+                "available_features": [],
+                "missing_features": ["recent_environmental_observation"],
+                "limitations": ["A trained artifact exists, but no recent observation is available."],
+                "summary_explanation": "Trained model was not run because recent input observations are missing.",
+            }
+
+        features = {
+            key: obs.get(key)
+            for key in ("temperature_c", "humidity_pct", "rainfall_mm", "wind_speed_kmh", "pressure_hpa")
+        }
+        try:
+            prediction = self.ml_registry.predict(hazard, features)
+        except (ValueError, TypeError) as exc:
+            return {
+                "risk_score": None,
+                "risk_level": RiskLevel.UNKNOWN.value,
+                "assessment_method": AssessmentMethod.UNAVAILABLE.value,
+                "model_version": "trained-model-input-mismatch",
+                "model_status": "insufficient_evidence",
+                "evidence_coverage_pct": 0.0,
+                "contributing_factors": [],
+                "available_features": [key for key, value in features.items() if value is not None],
+                "missing_features": [str(exc)],
+                "limitations": ["The trained artifact could not be evaluated with the current observation schema."],
+                "summary_explanation": f"Trained model skipped: {exc}",
+            }
+
+        prediction["assessment_method"] = AssessmentMethod.ARTIFACT_GATED_ML.value
+        return prediction
+
     def run_assessment(
         self,
         payload: RunAssessmentRequest,
@@ -382,11 +426,9 @@ class AssessmentService:
         results: List[Dict[str, Any]] = []
 
         for hazard in payload.hazard_types:
-            if not payload.use_rule_baseline or self.ml_registry.is_ready(hazard):
-                if self.ml_registry.is_ready(hazard):
-                    # Hook for future AI/ML integration
-                    eval_data = self._evaluate_rule_baseline(hazard, obs)
-                else:
+            if self.ml_registry.is_ready(hazard):
+                eval_data = self._evaluate_trained_model(hazard, obs)
+            elif not payload.use_rule_baseline:
                     eval_data = {
                         "risk_score": None,
                         "risk_level": RiskLevel.UNKNOWN.value,
