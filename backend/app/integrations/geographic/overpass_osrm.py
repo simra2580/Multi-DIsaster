@@ -53,10 +53,33 @@ class OverpassOSRMAdapter(GeographicProviderAdapter):
         );
         out center 25;
         """
-        with httpx.Client(timeout=15.0) as client:
-            resp = client.post(settings.OVERPASS_URL, data={"data": query})
-            resp.raise_for_status()
-            data = resp.json()
+        # Public Overpass instances are best-effort services. Try the configured
+        # primary first, then explicitly configured fallback instances.
+        fallback_urls = [
+            item.strip()
+            for item in settings.OVERPASS_FALLBACK_URLS_RAW.split(",")
+            if item.strip()
+        ]
+        endpoints = list(dict.fromkeys([settings.OVERPASS_URL, *fallback_urls]))
+        data = None
+        last_error: Exception | None = None
+        with httpx.Client(
+            timeout=httpx.Timeout(25.0, connect=10.0),
+            headers={"User-Agent": "AegisGridAI/2.0 (OpenStreetMap facility discovery)"},
+        ) as client:
+            for endpoint in endpoints:
+                try:
+                    resp = client.post(endpoint, data={"data": query})
+                    resp.raise_for_status()
+                    data = resp.json()
+                    break
+                except (httpx.HTTPError, ValueError) as exc:
+                    last_error = exc
+
+        if data is None:
+            raise RuntimeError(
+                f"All configured Overpass providers failed: {last_error or 'no response'}"
+            )
 
         facilities: List[Dict[str, Any]] = []
         now = utc_now()
