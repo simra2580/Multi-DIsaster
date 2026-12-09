@@ -79,9 +79,9 @@ export const ExplainableAIPage: React.FC = () => {
 
       <DisclaimerBanner
         variant="info"
-        title={isTrainedModel ? "Trained Model Output: Probability and Feature Importance" : "Epistemic Honesty: Evidence Coverage vs. Disaster Probability"}
+        title={isTrainedModel ? "Local TreeSHAP Explanation: Individual Model Prediction" : "Epistemic Honesty: Evidence Coverage vs. Disaster Probability"}
         description={isTrainedModel
-          ? "The score is the fitted model's probability for its configured positive class. The displayed feature importance is global model importance, NOT SHAP or causal attribution. Review the dataset and held-out metrics before operational use."
+          ? "The score is the fitted model's probability for its configured positive class. Each factor uses local TreeSHAP values for this assessment. Positive values raise and negative values lower the model output relative to the training-background baseline; SHAP is not causal attribution. Review the dataset and held-out metrics before operational use."
           : "Evidence Coverage (%) measures how complete the observed input evidence is — NOT the probability that a disaster will occur. This assessment uses a documented rule-based baseline, not a trained ML model."}
       />
 
@@ -124,7 +124,7 @@ export const ExplainableAIPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <BrainCircuit className="w-5 h-5 text-cyan-500" />
               <h2 className="font-display font-bold text-lg">
-                {isTrainedModel ? 'Model Feature Importance Breakdown' : 'Rule-Based Factor Attribution Breakdown'}
+                {isTrainedModel ? 'Local TreeSHAP Factor Contributions' : 'Rule-Based Factor Attribution Breakdown'}
               </h2>
             </div>
             <span className="text-xs font-mono text-slate-400">
@@ -136,12 +136,20 @@ export const ExplainableAIPage: React.FC = () => {
             {current.summary_explanation}
           </p>
 
+          {isTrainedModel && (
+            <div className="grid sm:grid-cols-3 gap-3 text-xs">
+              <div className="p-3 rounded-xl border hairline-border bg-slate-100/70 dark:bg-slate-900/70"><span className="block text-[10px] font-mono text-slate-400">EXPLAINER</span><strong className="block mt-1">{current.explanation_method || 'TreeSHAP'}</strong></div>
+              <div className="p-3 rounded-xl border hairline-border bg-slate-100/70 dark:bg-slate-900/70"><span className="block text-[10px] font-mono text-slate-400">BASELINE OUTPUT</span><strong className="block mt-1">{current.shap_base_value ?? '—'}%</strong></div>
+              <div className="p-3 rounded-xl border hairline-border bg-slate-100/70 dark:bg-slate-900/70"><span className="block text-[10px] font-mono text-slate-400">SHAP RECONSTRUCTED OUTPUT</span><strong className="block mt-1">{current.shap_output_value ?? '—'}%</strong></div>
+            </div>
+          )}
+
           <div className="space-y-3">
             {current.contributing_factors.map((factor) => {
               const badgeColor =
-                factor.impact === 'elevating'
+                factor.impact === 'elevating' || factor.impact === 'increasing'
                   ? 'bg-orange-500/12 text-orange-600 dark:text-orange-300 border-orange-500/30'
-                  : factor.impact === 'missing'
+                  : factor.impact === 'missing' || factor.impact === 'neutral'
                     ? 'bg-slate-500/12 text-slate-500 dark:text-slate-300 border-slate-500/30'
                     : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-300 border-emerald-500/30';
 
