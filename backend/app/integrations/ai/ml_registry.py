@@ -198,8 +198,9 @@ class ArtifactGatedMLRegistry(HazardModelAdapter):
             "risk_score": round(probability * 100.0, 1),
             "risk_level": "critical" if probability >= 0.75 else "high" if probability >= 0.55 else "moderate" if probability >= 0.30 else "low",
             "model_version": artifact.get("model_version", "aegisgrid-random-forest-shap-v2"),
-            "model_status": "trained_model",
-            "evidence_coverage_pct": 100.0,
+            "model_status": "experimental_research",
+            "deployment_ready": False,
+            "evidence_coverage_pct": None,
             "contributing_factors": factors,
             "available_features": list(feature_names),
             "missing_features": [],
@@ -238,13 +239,18 @@ class ArtifactGatedMLRegistry(HazardModelAdapter):
                 "hazard_type": hazard,
                 "artifact_present": present,
                 "artifact_valid": ready,
-                "status": "ready" if ready else "untrained",
+                "status": "experimental" if ready else "untrained",
                 "model_version": "aegisgrid-random-forest-shap-v2" if ready else None,
                 "last_evaluated_at": None,
                 "configured_live_sources": meta["configured_live_sources"],
                 "missing_live_features": meta["missing_live_features"],
-                "notes": meta["notes"] if ready else (
-                    "No valid SHAP-ready model artifact. Train with the current script and a labelled, leakage-checked dataset."
-                ),
+                "notes": (
+                     "Experimental TreeSHAP research artifact. Not approved for live "
+                     "disaster assessment: training features do not match the configured "
+                     "live inputs, and held-out validation performance is weak."
+                ) if ready else (
+                     "No valid SHAP-ready model artifact. Train with a labelled, "
+                     "leakage-checked dataset."
+              ),
             })
         return statuses
