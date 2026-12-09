@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+from pathlib import Path
+
+import joblib
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.impute import SimpleImputer
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Train one AegisGrid binary hazard model from a labelled CSV. "
+            "The target must use 1=positive hazard outcome and 0=negative/no outcome."
+        )
+    )
+    parser.add_argument("--csv", required=True, help="Path to the labelled CSV dataset.")
+    parser.add_argument("--hazard", required=True, choices=["flood", "landslide", "cyclone", "wildfire", "drought", "earthquake"])
+    parser.add_argument("--target", required=True, help="Binary target column (0/1).")
+    parser.add_argument(
+        "--features",
+        required=True,
+        help="Comma-separated numeric feature columns; use the same field names as live observations where applicable.",
+    )
+    parser.add_argument("--output-dir", default="artifacts/models")
+    parser.add_argument("--test-size", type=float, default=0.2)
+    parser.add_argument("--random-state", type=int, default=42)
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    feature_names = [name.strip() for name in args.features.split(",") if name.strip()]
+    if not feature_names:
+        raise SystemExit("At least one --features column is required.")
+    if not 0.1 <= args.test_size <= 0.4:
+        raise SystemExit("--test-size must be between 0.1 and 0.4.")
+
+    frame = pd.read_csv(args.csv)
+    required = [*feature_names, args.target]
+    missing = [name for name in required if name not in frame.columns]
+    if missing:
+        raise SystemExit(f"Dataset is missing required columns: {', '.join(missing)}")
+
+    data = frame[required].copy()
+    data[args.target] = pd.to_numeric(data[args.target], errors="coerce")
+    data = data.dropna(subset=[args.target])
+    labels = sorted(data[args.target].unique().tolist())
+    if labels != [0, 1]:
+        raise SystemExit(
+            f"Target must contain both binary labels 0 and 1; found {labels}. "
+            "Document clearly what positive class 1 means."
+        )
+
+    for name in feature_names:
+        data[name] = pd.to_numeric(data[name], errors="coerce")
+    data = data.dropna(subset=[args.target])
+    if len(data) < 50:
+        raise SystemExit("At least 50 labelled rows are required for this starter training workflow.")
+    if data[args.target].value_counts().min() < 2:
+        raise SystemExit("Each target class needs at least two rows.")
+
+    x_train, x_test, y_train, y_test = train_test_split(
+        data[feature_names],
+        data[args.target].astype(int),
+        test_size=args.test_size,
+        random_state=args.random_state,
+        stratify=data[args.target].astype(int),
+    )
+
+    model = Pipeline([
+        ("imputer", SimpleImputer(strategy="median")),
+        ("classifier", RandomForestClassifier(
+            n_estimators=300,
+            min_samples_leaf=2,
+            class_weight="balanced",
+            random_state=args.random_state,
+            n_jobs=-1,
+        )),
+    ])
+    model.fit(x_train, y_train)
+    probabilities = model.predict_proba(x_test)[:, list(model.classes_).index(1)]
+    predictions = (probabilities >= 0.5).astype(int)
+
+    metrics = {
+        "test_rows": int(len(y_test)),
+        "accuracy": round(float(accuracy_score(y_test, predictions)), 4),
+        "precision": round(float(precision_score(y_test, predictions, zero_division=0)), 4),
+        "recall": round(float(recall_score(y_test, predictions, zero_division=0)), 4),
+        "f1": round(float(f1_score(y_test, predictions, zero_division=0)), 4),
+    }
+    if len(set(y_test.tolist())) == 2:
+        metrics["roc_auc"] = round(float(roc_auc_score(y_test, probabilities)), 4)
+
+    classifier = model.named_steps["classifier"]
+    artifact = {
+        "model": model,
+        "model_version": "aegisgrid-random-forest-v1",
+        "hazard_type": args.hazard,
+        "feature_names": feature_names,
+        "positive_class": 1,
+        "classes": [int(value) for value in classifier.classes_],
+        "feature_importances": {
+            name: float(value)
+            for name, value in zip(feature_names, classifier.feature_importances_)
+        },
+        "metrics": metrics,
+        "training_rows": int(len(x_train)),
+        "dataset_file_name": Path(args.csv).name,
+        "trained_at": datetime.now(timezone.utc).isoformat(),
+        "target_column": args.target,
+        "positive_class_meaning": "Define and document the meaning of target value 1 in the source dataset.",
+    }
+
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / f"{args.hazard}_model.joblib"
+    joblib.dump(artifact, output_path)
+    print(f"Saved model artifact: {output_path}")
+    print(f"Held-out metrics: {metrics}")
+    print("IMPORTANT: Review dataset licence, geography, time leakage, class balance and held-out performance before deployment.")
+    print("Feature importance is not SHAP and this model is not an operational early-warning authority.")
+
+
+if __name__ == "__main__":
+    main()
