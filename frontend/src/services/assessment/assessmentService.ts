@@ -35,6 +35,10 @@ function normalizeAssessment(item: Record<string, unknown>): RiskAssessmentResul
     limitations: (item.limitations as string[]) || [],
     recommendations: (item.recommendations as string[]) || [],
     summary_explanation: String(item.summary_explanation || ''),
+    explanation_method: item.explanation_method ? String(item.explanation_method) : null,
+    shap_base_value: item.shap_base_value != null ? Number(item.shap_base_value) : null,
+    shap_output_value: item.shap_output_value != null ? Number(item.shap_output_value) : null,
+    explanation_details: (item.explanation_details as Record<string, unknown>) || null,
     status: String(item.status || 'completed'),
     provenance: method === 'unavailable' ? 'SOURCE UNAVAILABLE' : 'STORED DATA',
   };
