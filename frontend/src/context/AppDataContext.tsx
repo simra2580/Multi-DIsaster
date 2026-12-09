@@ -132,23 +132,40 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setDataLoading(true);
     setApiError(null);
     try {
-      const [obsRes, asmtRes, altRes, incRes, modRes, anaRes] = await Promise.all([
+      // A single unavailable endpoint must not prevent healthy modules from refreshing.
+      const results = await Promise.allSettled([
         monitoringService.listObservations({ limit: 100 }),
         assessmentService.listAssessments({ limit: 100 }),
         alertsService.listAlerts({ limit: 100 }),
         incidentsService.listIncidents({ limit: 100 }),
         assessmentService.getModelsStatus(),
         analyticsService.getSummary(),
-      ]);
-      setObservations(obsRes.items);
-      setAssessments(asmtRes.items);
-      setAlerts(altRes.items);
-      setIncidents(incRes.items);
-      setModelStatuses(modRes);
-      setAnalytics(anaRes);
-    } catch (err) {
-      const msg = extractErrMessage(err);
-      setApiError(msg);
+      ] as const);
+
+      const failures: string[] = [];
+      if (results[0].status === 'fulfilled') setObservations(results[0].value.items);
+      else failures.push(`Observations: ${extractErrMessage(results[0].reason)}`);
+
+      if (results[1].status === 'fulfilled') setAssessments(results[1].value.items);
+      else failures.push(`Assessments: ${extractErrMessage(results[1].reason)}`);
+
+      if (results[2].status === 'fulfilled') setAlerts(results[2].value.items);
+      else failures.push(`Alerts: ${extractErrMessage(results[2].reason)}`);
+
+      if (results[3].status === 'fulfilled') setIncidents(results[3].value.items);
+      else failures.push(`Incidents: ${extractErrMessage(results[3].reason)}`);
+
+      if (results[4].status === 'fulfilled') setModelStatuses(results[4].value);
+      else failures.push(`Model status: ${extractErrMessage(results[4].reason)}`);
+
+      if (results[5].status === 'fulfilled') setAnalytics(results[5].value);
+      else failures.push(`Analytics: ${extractErrMessage(results[5].reason)}`);
+
+      setApiError(
+        failures.length
+          ? `Some dashboard data could not be refreshed. ${failures.join(' | ')}`
+          : null
+      );
     } finally {
       setDataLoading(false);
     }
