@@ -70,7 +70,19 @@ class ArtifactGatedMLRegistry(HazardModelAdapter):
         if not settings.MODEL_ENABLED:
             return False
         path = self._artifact_path(hazard)
-        return path.exists() and path.is_file() and path.stat().st_size > 0
+        if not path.exists() or not path.is_file() or path.stat().st_size == 0:
+            return False
+        try:
+            artifact = joblib.load(path)
+            return (
+                isinstance(artifact, dict)
+                and artifact.get("hazard_type") == hazard.value
+                and bool(artifact.get("feature_names"))
+                and hasattr(artifact.get("model"), "predict_proba")
+            )
+        except Exception:
+            # A present but unreadable or incompatible file is not a valid model.
+            return False
 
     def predict(self, hazard: HazardType, features: Dict[str, Any]) -> Dict[str, Any]:
         if not self.is_ready(hazard):
