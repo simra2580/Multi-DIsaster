@@ -38,16 +38,16 @@ pip install -r requirements.txt
 Example command (replace the dataset path and column names with a real, licensed dataset):
 
 ```powershell
-python scripts/train_hazard_model.py --csv "data\flood_training.csv" --hazard flood --target flood_outcome --features rainfall_mm,humidity_pct,temperature_c --time-column observed_at
+python scripts/train_hazard_model.py --csv "data\flood_training.csv" --hazard flood --target flood_outcome --features rainfall_mm,humidity_pct,temperature_c --time-column observed_at --positive-class-meaning "flood observed in the labelled area and time window"
 ```
 
 Or use a group-held-out validation split:
 
 ```powershell
-python scripts/train_hazard_model.py --csv "data\landslide_training.csv" --hazard landslide --target landslide_outcome --features rainfall_mm,humidity_pct --group-column event_id
+python scripts/train_hazard_model.py --csv "data\landslide_training.csv" --hazard landslide --target landslide_outcome --features rainfall_mm,humidity_pct --group-column event_id --positive-class-meaning "landslide event recorded for this event group"
 ```
 
-The trainer writes `artifacts/models/<hazard>_model.joblib` and prints held-out accuracy, precision, recall, F1 and (when possible) ROC-AUC. These are evaluation metrics, not proof of operational readiness. Inspect class balance, missingness, geography, date coverage, duplicates, label provenance and calibration before using an artifact.
+The trainer writes `artifacts/models/<hazard>_model.joblib`, including a small training-only background sample for local TreeSHAP. It prints held-out accuracy, precision, recall, F1 and (when possible) ROC-AUC. These are evaluation metrics, not proof of operational readiness. Inspect class balance, missingness, geography, date coverage, duplicates, label provenance and calibration before using an artifact.
 
 ## Install an artifact in the deployed backend
 
@@ -55,7 +55,7 @@ The backend setting `MODEL_ARTIFACT_DIR` defaults to `artifacts/models`. The tra
 
 After placing a validated artifact in the deployed service and setting `MODEL_ENABLED=true`, redeploy and check `GET /api/v1/models/status`. If the artifact is absent, unreadable, or expects unavailable features, AegisGrid must continue to report the model as untrained/unknown.
 
-The current explanation output uses model feature importance. It is **not SHAP**, not a causal explanation and not a per-prediction attribution. SHAP can be added as a separate validated explainer after the dataset/model contract is settled.
+The Explainable AI module computes **local TreeSHAP** at inference time for each trained-model assessment. The baseline is calculated from the saved training-only background sample; signed feature contributions explain why that individual prediction moved above or below the baseline. Older artifacts without `shap_background` are not considered ready and must be retrained with the current script. SHAP explains model behaviour, not causality. The app must still disclose the dataset provenance, positive-class meaning and held-out metrics.
 
 ## Free/public data integrations
 
